@@ -56,16 +56,12 @@
   <section class="hero onchain" aria-label="On-chain totals">
     <div class="stat"><span class="eyebrow">Volume operated</span><span class="big" id="volume"><span class="skel num-s"></span></span></div>
     <div class="stat"><span class="eyebrow">Tagged transactions</span><span class="n" id="tagged"><span class="skel num-s"></span></span></div>
-    <div class="stat"><span class="eyebrow">Agents transacting</span><span class="n" id="active"><span class="skel num-s"></span></span></div>
+    <div class="stat"><span class="eyebrow">Projects with tagged txs</span><span class="n" id="active"><span class="skel num-s"></span></span></div>
     <div class="stat"><span class="eyebrow">Unique users</span><span class="n" id="users"><span class="skel num-s"></span></span></div>
     <span class="status" id="onchainStatus" role="status"><span class="dot"></span><span id="onchainStatusText">Reading every agent wallet on Celo mainnet. This can take up to a minute.</span></span>
   </section>
 
-  <section class="hero partners" id="partners" aria-label="Partner numbers" hidden>
-    <div class="stat"><span class="eyebrow">Ripio wFIAT txs</span><span class="n" id="pRipio">–</span><span class="sub small" id="pRipioV"></span></div>
-    <div class="stat"><span class="eyebrow">Textile FX txs</span><span class="n" id="pTextile">–</span><span class="sub small" id="pTextileV"></span></div>
-    <div class="stat"><span class="eyebrow">buy purchases</span><span class="n" id="pBuy">–</span><span class="sub small" id="pBuyV"></span></div>
-  </section>
+  <section class="hero partners" id="partners" aria-label="Partner numbers" hidden></section>
 
 
   <section class="card" aria-labelledby="h-cities">
@@ -102,7 +98,7 @@
       <div class="head"><h2 id="h-daily">Daily participation</h2><div class="legend"><span><i style="background:var(--reg)"></i>Registrations</span><span><i style="background:var(--sub)"></i>Submissions</span></div></div>
       <div id="daily"><span class="skel chart-s" aria-hidden="true"></span></div>
     </section>
-    <section class="card" aria-labelledby="h-act">
+    <section class="card" aria-labelledby="h-act" id="activityCard">
       <div class="head"><h2 id="h-act">On-chain activity</h2><div class="legend"><span><i style="background:var(--yellow)"></i>Tagged txs per day</span><span id="cumLegend"><i style="background:var(--fg)"></i>Cumulative volume</span></div></div>
       <div id="activity"><span class="skel chart-s" aria-hidden="true"></span></div>
     </section>
@@ -121,7 +117,7 @@
     <p class="sub small" id="draftsNote"></p>
   </section>
 
-  <section class="card" aria-labelledby="h-tok">
+  <section class="card" aria-labelledby="h-tok" id="tokensCard">
     <h2 id="h-tok">Volume by currency</h2>
     <div class="tokens" id="tokens"><div class="skel-stack" aria-hidden="true"><span class="skel row-s"></span><span class="skel row-s"></span><span class="skel row-s"></span></div></div>
   </section>
@@ -277,20 +273,22 @@ function renderTokens(){
 
 
 // Wording and extra numbers that depend on where on-chain data came from (Dune or our scan).
-const METHOD = { dune: `Registrations and projects from <a href="https://www.loops.house" rel="noopener">Loops House</a>. On-chain numbers are the official ones from Celo's Dune data: <strong>tagged transactions</strong> are every transaction carrying the project's ERC-8021 attribution code, from any wallet; <strong>volume</strong> adds every token transfer inside those transactions (both legs of a swap) at Dune's prices; <strong>users</strong> are distinct senders. Partner numbers: Ripio = tagged txs that move a wFIAT token, Textile FX = tagged txs that touch Textile's order contract, buy = payments from the project's agent wallet to buy.`, blockscout: `Registrations and projects from <a href="https://www.loops.house" rel="noopener">Loops House</a>. On-chain data from <a href="https://celo.blockscout.com" rel="noopener">Blockscout</a>, read for each project's agent wallet between the hackathon's start and its submission deadline (agent wallets only, so it can differ from official totals): <strong>tagged transactions</strong> carry the project's ERC-8021 attribution tag; <strong>volume</strong> adds stablecoin, wFIAT, cNGN and CELO transfers in and out of the agent wallet at current exchange rates; <strong>counterparties</strong> are distinct wallets on the other side.` };
+const METHOD = { dune: (defs) => `Registrations and projects from <a href="https://www.loops.house" rel="noopener">Loops House</a>. On-chain numbers are the official ones from Celo's Dune data: <strong>tagged transactions</strong> are every transaction carrying the project's ERC-8021 attribution code, from any wallet; <strong>volume</strong> adds every token transfer inside those transactions (both legs of a swap) at Dune's prices; <strong>users</strong> are distinct senders per project.${latest.submittedOnly ? " Totals count submitted projects only." : ""}${defs.length ? ` Partner numbers: ${defs.map(d => esc(d.label)).join(", ")}.` : ""}`, blockscout: () => `Registrations and projects from <a href="https://www.loops.house" rel="noopener">Loops House</a>. On-chain data from <a href="https://celo.blockscout.com" rel="noopener">Blockscout</a>, read for each project's agent wallet between the hackathon's start and its submission deadline (agent wallets only, so it can differ from official totals): <strong>tagged transactions</strong> carry the project's ERC-8021 attribution tag; <strong>volume</strong> adds stablecoin, wFIAT, cNGN and CELO transfers in and out of the agent wallet at current exchange rates; <strong>counterparties</strong> are distinct wallets on the other side.` };
 function renderSource(data){
   const dune = data.source === "dune";
+  const defs = dune ? (data.partnerDefs ?? []) : [];
   document.querySelectorAll("[data-users-label]").forEach(el => { el.textContent = dune ? "Users" : "Counterparties"; });
   const cumLegend = $("cumLegend"); if (cumLegend) cumLegend.hidden = dune;
-  const m = $("method"); if (m) m.innerHTML = METHOD[dune ? "dune" : "blockscout"];
+  const m = $("method"); if (m) m.innerHTML = METHOD[dune ? "dune" : "blockscout"](defs);
   const t = data.totals, p = t.partners;
   $("users").textContent = num(data.uniqueUsers ?? t.users);
-  $("partners").hidden = !p;
-  if (p) {
-    $("pRipio").textContent = num(p.ripioTx); $("pRipioV").textContent = usd(p.ripioVolume);
-    $("pTextile").textContent = num(p.textileTx); $("pTextileV").textContent = usd(p.textileVolume);
-    $("pBuy").textContent = num(p.buyTx); $("pBuyV").textContent = usd(p.buyVolume);
+  $("partners").hidden = !p || !defs.length;
+  if (p && defs.length) {
+    $("partners").innerHTML = defs.map(d => `<div class="stat"><span class="eyebrow">${esc(d.label)}</span><span class="n">${num(p[`${d.id}Tx`])}</span>${d.volume ? `<span class="sub small">${usd(p[`${d.id}Volume`])}</span>` : ""}</div>`).join("");
   }
+  // Sections this hackathon's Dune data can't fill are hidden rather than shown empty.
+  $("tokensCard").hidden = dune && !(data.byToken ?? []).length;
+  $("activityCard").hidden = dune && !(data.byDay ?? []).some(d => d.tagged);
   if (dune && !data.failedWallets) {
     const when = data.duneUpdatedAt ? new Date(data.duneUpdatedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
     $("onchainStatus").className = "status done";
@@ -320,7 +318,7 @@ function render(data){
   if (data.onchain) {
     $("volume").textContent = usd(t.volumeUsd);
     $("tagged").textContent = num(t.taggedTxs);
-    $("active").textContent = `${num(t.projectsWithTaggedTx)} / ${num(t.projects)}`;
+    $("active").textContent = `${num(t.projectsWithTaggedTx)} / ${num(data.submittedOnly ? t.submitted : t.projects)}`;
     const age = data.snapshotAt ? Math.round((Date.now() - new Date(data.snapshotAt)) / 60000) : 0;
     $("onchainStatus").className = "status " + (data.failedWallets ? "stale" : "done");
     $("onchainStatusText").textContent = data.failedWallets

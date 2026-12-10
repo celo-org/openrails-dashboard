@@ -92,3 +92,51 @@ test("daily rows outside the hackathon window are dropped", () => {
   ], { from: "2026-10-06", to: "2026-11-09" });
   assert.deepEqual(a.get("p1").days, { "2026-11-09": { tagged: 2, volumeUsd: 0 } });
 });
+
+test("a hackathon's own partner columns and no currency split (Agents Open for Business shape)", () => {
+  const spec = { partners: [
+    { id: "textile", label: "Textile FX swaps", tx: "textile_tx", volume: "textile_volume" },
+    { id: "self", label: "Agents with Self Agent ID", tx: "self_id" },
+  ], tokens: [] };
+  const rows = [
+    { code: "celo_aaa", tx_count: 7, unique_users: 3, volume_usd: 12, textile_tx: 2, textile_volume: 5, self_id: true },
+    { code: "celo_bbb", tx_count: 1, unique_users: 1, volume_usd: 1, textile_tx: 0, textile_volume: 0, self_id: false },
+  ];
+  const a = activityFromDune(projects, rows, [], null, spec);
+  assert.deepEqual(a.get("p1").partners, { textileTx: 2, textileVolume: 5, selfTx: 1 });
+  assert.deepEqual(a.get("p1").byToken, {}, "no 'Other' bucket without currency columns");
+  const out = aggregateCities({ registrations: [], projects }, a);
+  assert.deepEqual(out.totals.partners, { textileTx: 2, textileVolume: 5, selfTx: 1 });
+});
+
+test("submittedOnly hackathons drop drafts' activity from the totals", async () => {
+  const h = { slug: "x", loopsSlug: "x", dune: { perCode: 1, submittedOnly: true, tokens: [], partners: [{ id: "textile", label: "T", tx: "textile_tx" }] } };
+  const loops = { ok: true, json: async () => ({ event: { name: "X" }, counts: {}, registrations: [], projects }) };
+  const fetchImpl = async (url) => url.includes("loops.house") ? loops
+    : { ok: true, json: async () => ({ execution_ended_at: "2026-12-08T11:41:19Z", result: { rows: [
+        { code: "celo_aaa", tx_count: 10, unique_users: 4, volume_usd: 100, textile_tx: 1 },
+        { code: "celo_bbb", tx_count: 5, unique_users: 1, volume_usd: 9, textile_tx: 3 },
+      ] }, next_offset: null }) };
+  const r = await loadEvent(h, { onchain: true, env: { LOOPS_API_KEY: "k", DUNE_API_KEY: "d" }, fetchImpl });
+  assert.equal(r.meta.submittedOnly, true);
+  assert.deepEqual(r.meta.partnerDefs, [{ id: "textile", label: "T", volume: false }]);
+  const t = aggregateCities(r.payload, r.activity).totals;
+  assert.equal(t.taggedTxs, 10);
+  assert.equal(t.users, 4);
+  assert.equal(t.projectsWithTaggedTx, 1);
+  assert.deepEqual(t.partners, { textileTx: 1 });
+});
+
+test("a sponsor's extra bounty counts under its main track, not as its own", () => {
+  const sponsor = "Smart Agentic Wallets | Altana";
+  const ps = [
+    { id: "a", status: "submitted", builderIds: [], tracks: [
+      { sponsor, bounty: "Altana Smart Agentic Wallets · 1st place" },
+      { sponsor, bounty: "Altana product reviews" },
+    ] },
+    { id: "b", status: "submitted", builderIds: [], tracks: [{ sponsor, bounty: "Altana product reviews" }] },
+  ];
+  const out = aggregateCities({ registrations: [], projects: ps });
+  assert.deepEqual(out.tracks, ["Altana Smart Agentic Wallets"]);
+  assert.equal(out.byTrack[0].submitted, 2);
+});
